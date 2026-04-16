@@ -1,0 +1,146 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id             String    @id @db.Uuid
+  email          String    @unique
+  name           String?
+  createdAt      DateTime  @default(now())
+  transactions   Transaction[]
+  corrections    UserCorrection[]
+  budgets        Budget[]
+  categories     Category[]
+  importSessions ImportSession[]
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  isDefault   Boolean  @default(false)
+  color       String
+  icon        String
+  userId       String?  @db.Uuid
+  user         User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  corrections  UserCorrection[]  @relation("FromCategory")
+  toCorrections UserCorrection[] @relation("ToCategory")
+  budgets     Budget[]
+
+  @@index([userId])
+}
+
+model Transaction {
+  id                   String    @id @default(cuid())
+  userId               String    @db.Uuid
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date                 DateTime
+  merchantRaw          String
+  merchantNormalized   String
+  amount               Decimal   @db.Decimal(12, 2)
+  categoryId           String
+  category             Category  @relation(fields: [categoryId], references: [id])
+  subcategory          String?
+  confidenceScore      Float?
+  llmReasoning         String?
+  llmRawResponse       String?
+  isIncome             Boolean   @default(false)
+  isAnomaly            Boolean   @default(false)
+  parentTransactionId  String?
+  parentTransaction    Transaction?  @relation("SplitTransactions", fields: [parentTransactionId], references: [id], onDelete: SetNull)
+  childTransactions   Transaction[] @relation("SplitTransactions")
+  createdAt            DateTime  @default(now())
+  anomalies            Anomaly[]
+
+  @@index([userId])
+  @@index([userId, date])
+  @@index([categoryId])
+  @@index([parentTransactionId])
+}
+
+model UserCorrection {
+  id            String    @id @default(cuid())
+  userId        String    @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  merchantPattern String
+  fromCategoryId String
+  fromCategory   Category @relation("FromCategory", fields: [fromCategoryId], references: [id])
+  toCategoryId   String
+  toCategory     Category @relation("ToCategory", fields: [toCategoryId], references: [id])
+  count          Int      @default(1)
+  lastAppliedAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+enum BudgetPeriod {
+  MONTHLY
+  WEEKLY
+  YEARLY
+}
+
+model Budget {
+  id         String      @id @default(cuid())
+  userId     String      @db.Uuid
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  amount     Decimal     @db.Decimal(12, 2)
+  period     BudgetPeriod @default(MONTHLY)
+
+  @@unique([userId, categoryId, period])
+  @@index([userId])
+}
+
+enum AnomalyType {
+  HIGH_SPEND
+  NEW_MERCHANT
+  UNUSUAL_PATTERN
+}
+
+enum AnomalySeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model Anomaly {
+  id            String          @id @default(cuid())
+  transactionId String
+  transaction   Transaction     @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  type          AnomalyType
+  severity      AnomalySeverity
+  acknowledged  Boolean         @default(false)
+  createdAt     DateTime        @default(now())
+
+  @@index([transactionId])
+}
+
+enum ImportSessionStatus {
+  PENDING
+  PROCESSING
+  COMPLETE
+  FAILED
+}
+
+model ImportSession {
+  id          String              @id @default(cuid())
+  userId      String              @db.Uuid
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filename    String
+  rowCount    Int
+  successCount Int
+  status      ImportSessionStatus @default(PENDING)
+  createdAt   DateTime            @default(now())
+
+  @@index([userId])
+}

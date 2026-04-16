@@ -1,0 +1,22 @@
+# Next.js
+.next/
+out/
+dist/
+build/
+
+# Dependencies
+node_modules/
+
+# Logs
+*.log
+
+# Prisma
+*.db
+prisma/migrations_lock.toml
+
+# Environment variables (keep .env.example)
+.env
+.env.local
+.env.*.local
+!.env.example
+
